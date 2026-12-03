@@ -1,6 +1,6 @@
 # Course demo checklist
 
-Current working copy: C:\Users\Alice\Documents\Codex\study-journal. The earlier OneDrive copy is unchanged and does not include bucket 3.
+Run the demo from the repository root. Keep the `.env` file local.
 
 ## Verified locally
 
