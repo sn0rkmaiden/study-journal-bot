@@ -19,6 +19,6 @@ Current working copy: C:\Users\Alice\Documents\Codex\study-journal. The earlier 
 6. Restart the bot; confirm saved entries, schedule and usage persist and the same scheduled delivery is not repeated.
 7. Test /skip and /stats, then set the intended weekly schedule.
 
-The full Compose stack with real Ollama and live Telegram is still untested. No publication or deployment occurred. Local Docker image is retained; the bucket-3 test container was removed. Server model volume was not touched.
+Historical bucket-3 checkpoint: the full Compose stack with real Ollama and live Telegram was subsequently tested on 20 November 2026. A revised locked-dependency bot image was built and smoke-tested against Ollama on 3 December 2026. Automatic scheduled delivery remains untested live. No publication occurred.
 
 Paused at bucket 3 review checkpoint.

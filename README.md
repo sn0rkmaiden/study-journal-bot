@@ -67,4 +67,4 @@ uv run pre-commit install
 
 ## Checks
 
-Tests run with pytest, including existing unittest-style fixtures and mocked HTTP/Telegram boundaries. Local live Telegram and real Ollama were demonstrated on 20 November 2026 for entry, model question, `/reflection`, and `/stats`. Automatic scheduled delivery was tested in code but not live. The current Docker daemon may be paused; verify status before the final presentation. No repository or image has been published.
+Tests run with pytest, including existing unittest-style fixtures and mocked HTTP/Telegram boundaries. Local live Telegram and real Ollama were demonstrated on 20 November 2026 for entry, model question, `/reflection`, and `/stats`. On 3 December 2026, the revised locked-dependency image built, passed its CLI check and a real Ollama request, and replaced the local bot container. Automatic scheduled delivery was tested in code but not live. No repository or image has been published.
