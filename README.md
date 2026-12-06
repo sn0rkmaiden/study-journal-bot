@@ -33,6 +33,14 @@ Open your bot in Telegram; use `/start`, send a study entry, then try `/reflecti
 
 ## Run locally with Docker Compose
 
+The bot image is also available on [Docker Hub](https://hub.docker.com/r/sn0rkmaiden/study-journal-bot):
+
+```powershell
+docker pull sn0rkmaiden/study-journal-bot:latest
+```
+
+The Compose steps below build the bot locally and run it alongside Ollama. The published image contains the bot, not the Qwen model; Ollama downloads the model separately.
+
 1. Copy `.env.example` to `.env` and fill in your Telegram bot token. Never commit it.
 2. Run `docker compose up -d ollama`.
 3. Once Ollama starts: `docker compose exec ollama ollama pull qwen2.5:1.5b`.
@@ -67,4 +75,4 @@ uv run pre-commit install
 
 ## Checks
 
-Tests run with pytest, including existing unittest-style fixtures and mocked HTTP/Telegram boundaries. Local live Telegram and real Ollama were demonstrated on 20 November 2026 for entry, model question, `/reflection`, and `/stats`. On 3 December 2026, the revised locked-dependency image built, passed its CLI check and a real Ollama request, and replaced the local bot container. Automatic scheduled delivery was tested in code but not live. No repository or image has been published.
+Tests run with pytest, including existing unittest-style fixtures and mocked HTTP/Telegram boundaries. Local live Telegram and real Ollama were demonstrated on 20 November 2026 for entry, model question, `/reflection`, and `/stats`. On 3 December 2026, the revised locked-dependency image built, passed its CLI check and a real Ollama request, and replaced the local bot container. Automatic scheduled delivery was tested in code but not live. The source repository and bot image are published on GitHub and Docker Hub, respectively.
