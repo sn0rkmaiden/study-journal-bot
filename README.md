@@ -41,13 +41,30 @@ docker pull sn0rkmaiden/study-journal-bot:latest
 
 The Compose steps below build the bot locally and run it alongside Ollama. The published image contains the bot, not the Qwen model; Ollama downloads the model separately.
 
-1. Copy `.env.example` to `.env` and fill in your Telegram bot token. Never commit it.
-2. Run `docker compose up -d ollama`.
-3. Once Ollama starts: `docker compose exec ollama ollama pull qwen2.5:1.5b`.
-4. Run `docker compose exec ollama ollama create journal-qwen-t4 -f /setup/Modelfile`.
-5. Run `docker compose up -d --build bot`.
+Copy `.env.example` to `.env` and fill in your Telegram bot token. Never commit it. For the first run, start Docker Desktop and run these commands from the project folder:
+
+```powershell
+docker compose up -d ollama
+docker compose exec ollama ollama pull qwen2.5:1.5b
+docker compose exec ollama ollama create journal-qwen-t4 -f /setup/Modelfile
+docker compose up -d --build bot
+```
+
+The model setup is needed only once because the model volume persists. For later runs, use `docker compose up -d --build`.
 
 The bot reads MODEL_API_BASE and MODEL_ID exclusively from environment variables. Optional MODEL_API_KEY supports authenticated endpoints. Compose uses CPU-only Ollama, four model threads, one inference worker, and persistent model/database volumes. Services have a combined configured RAM cap of 20.5 GiB; runtime memory depends on the host and Docker. No GPU is required. The Ollama image tag is currently `latest`; pin it for a strictly reproducible final submission.
+
+## View saved data
+
+The live SQLite database is `/data/journal.db` in the bot container, stored in the `journal-data` volume. From the project folder, make a consistent local copy for [DB Browser for SQLite](https://sqlitebrowser.org/dl/):
+
+```powershell
+docker compose stop bot
+docker compose cp bot:/data/journal.db .\journal-view.db
+docker compose up -d bot
+```
+
+Open `journal-view.db` in DB Browser, then select **Browse Data → messages**. Rows with `role` set to `user` are study notes and replies; `assistant` rows are generated questions. The copy is a snapshot, so repeat these commands to see newer messages. Do not upload the database: it contains personal journal text. The `*.db*` Git ignore rule excludes this copy.
 
 ## Developer commands
 
