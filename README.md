@@ -65,7 +65,7 @@ uv run python -m scripts.load_test --users 10 --messages 2
 
 It simulates 10 users sending 20 messages through the Redis access check, SQLite, and model queue. It uses an in-memory Redis test server and a mock model delayed by 150 ms; no Telegram or Ollama service is contacted. The report gives rate-limited and queue-overload counts, saved messages, successful model responses, median and 95th-percentile response times, 95th-percentile queue wait, and throughput. It uses a one-token bucket with a 60-second refill to make rate limiting visible. Timings vary by machine and do not represent real model speed.
 
-Measured on this machine on 17 December 2026:
+Example result from one run of the command above:
 
 | Metric | Result |
 | --- | ---: |
