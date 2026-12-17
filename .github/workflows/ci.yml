@@ -10,5 +10,5 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync mypy
-      - run: uv run --no-sync pytest --cov=journal --cov=reflections --cov-report=term-missing --cov-fail-under=70
+      - run: uv run --no-sync pytest --cov=study_journal.core.journal --cov=study_journal.core.reflections --cov-report=term-missing --cov-fail-under=70
       - run: docker build -t study-journal-bot:ci .

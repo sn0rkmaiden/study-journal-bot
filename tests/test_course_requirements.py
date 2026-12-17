@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from cli import main
+from study_journal.cli import main
 
 
 @pytest.fixture

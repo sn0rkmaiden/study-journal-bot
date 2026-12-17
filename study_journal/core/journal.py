@@ -69,20 +69,16 @@ class Store:
         await self.db.close()
 
 
-class Limited(Exception):
-    pass
-
-
 class Busy(Exception):
     pass
 
 
 class Questions:
-    def __init__(self, store, base, model, key="", capacity=8, cooldown=5, transport=None):
+    def __init__(self, store, base, model, key="", capacity=8, transport=None):
         if not base.startswith(("http://", "https://")) or not model.strip():
             raise ValueError("MODEL_API_BASE must be an HTTP URL and MODEL_ID must be nonempty")
-        if capacity < 1 or cooldown < 0:
-            raise ValueError("Invalid queue capacity or cooldown")
+        if capacity < 1:
+            raise ValueError("Invalid queue capacity")
         self.store, self.model = store, model
         self.http = httpx.AsyncClient(
             base_url=base.rstrip("/") + "/",
@@ -93,16 +89,13 @@ class Questions:
         self.queue: asyncio.Queue[tuple[int, asyncio.Future[str | None], float, list[dict[str, str]]]] = asyncio.Queue(
             maxsize=capacity
         )
-        self.cooldown, self.last, self.pending = cooldown, {}, {}
+        self.pending = {}
 
     def start(self):
         self.worker = asyncio.create_task(self.run())
 
     async def submit(self, user, text):
         now = time.monotonic()
-        if user in self.last and now - self.last[user] < self.cooldown:
-            raise Limited()
-        self.last[user] = now
         await self.store.save(user, "user", text)
         history = await self.store.history(user)
         if user in self.pending or self.queue.full():

@@ -7,14 +7,23 @@ dependencies = [
   "aiogram>=3.15,<4",
   "aiosqlite>=0.20,<1",
   "httpx>=0.28,<1",
+  "redis>=5,<8",
   "tzdata>=2024.1",
 ]
 
 [project.scripts]
-study-journal = "cli:main"
+study-journal = "study_journal.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8,<9", "pytest-asyncio>=0.24,<2", "pytest-cov>=5,<8", "ruff>=0.9,<1", "mypy>=1.13,<2", "pre-commit>=4,<5"]
+dev = [
+    "pytest>=8,<9",
+ "pytest-asyncio>=0.24,<2",
+ "pytest-cov>=5,<8",
+ "ruff>=0.9,<1",
+ "mypy>=1.13,<2",
+ "pre-commit>=4,<5",
+ "fakeredis[lua]>=2.26,<3",
+]
 
 [tool.uv]
 package = true
@@ -24,15 +33,15 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["bot.py", "cli.py", "journal.py", "reflections.py"]
+packages = ["study_journal"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "."]
+testpaths = ["tests"]
 python_files = ["test_*.py"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
-source = ["journal", "reflections"]
+source = ["study_journal.core.journal", "study_journal.core.reflections"]
 
 [tool.coverage.report]
 fail_under = 70
@@ -47,7 +56,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["journal.py", "reflections.py", "bot.py", "cli.py"]
+files = ["study_journal"]
 check_untyped_defs = true
 ignore_missing_imports = true
 disable_error_code = ["no-untyped-def", "no-untyped-call"]

@@ -5,7 +5,10 @@ services:
     volumes:
       - journal-data:/data
     depends_on:
-      - ollama
+      ollama:
+        condition: service_started
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     mem_limit: 512m
   ollama:
@@ -18,6 +21,19 @@ services:
       - ./Modelfile:/setup/Modelfile:ro
     mem_limit: 20g
     restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis-data:/data
+    mem_limit: 256m
+    restart: unless-stopped
 volumes:
   journal-data:
   model-data:
+  redis-data:

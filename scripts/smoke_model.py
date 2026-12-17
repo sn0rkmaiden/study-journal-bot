@@ -6,7 +6,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from journal import Questions, Store
+from study_journal.core.journal import Questions, Store
 
 
 async def main():

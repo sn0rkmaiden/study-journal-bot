@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 
-from journal import Busy, Limited, Questions, Store
+from study_journal.core.journal import Busy, Questions, Store
 
 
 class Tests(unittest.IsolatedAsyncioTestCase):
@@ -57,17 +57,15 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.store.stats(1))["entries"], 1)
         self.assertEqual((await self.store.stats(1))["successful"], 0)
 
-    async def test_rate_limit_and_skip(self):
+    async def test_skip(self):
         gate = asyncio.Event()
 
         async def handler(request):
             await gate.wait()
             return httpx.Response(200, json={"choices": [{"message": {"content": "Question?"}}]})
 
-        service = self.service(handler, cooldown=10)
+        service = self.service(handler)
         future = await service.submit(1, "Entry")
-        with self.assertRaises(Limited):
-            await service.submit(1, "Too soon")
         service.skip(1)
         self.assertTrue(future.cancelled())
         gate.set()

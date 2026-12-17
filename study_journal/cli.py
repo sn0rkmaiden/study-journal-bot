@@ -11,7 +11,7 @@ def main() -> None:
     parser.add_argument("command", choices=["run", "check"])
     args = parser.parse_args()
     if args.command == "run":
-        from bot import main as bot_main
+        from study_journal.telegram.handlers import main as bot_main
 
         asyncio.run(bot_main())
         return

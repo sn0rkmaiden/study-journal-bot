@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from journal import event
+from study_journal.core.journal import event
 
 UTC = timezone.utc
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]

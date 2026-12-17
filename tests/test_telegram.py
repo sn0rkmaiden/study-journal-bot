@@ -5,14 +5,15 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from aiogram import Bot, Dispatcher
 from aiogram.types import Update
 
-import bot as app
-from journal import Questions
+from study_journal.core.journal import Questions
+from study_journal.telegram import handlers as app
 
 
 class TelegramTests(unittest.IsolatedAsyncioTestCase):
@@ -72,6 +73,11 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
         def questions(*args, **kwargs):
             return Questions(*args, **kwargs, transport=httpx.MockTransport(model))
 
+        redis = SimpleNamespace(ping=AsyncMock(), aclose=AsyncMock())
+        access = SimpleNamespace(
+            seed=AsyncMock(), is_allowed=AsyncMock(return_value=True), take_token=AsyncMock(return_value=True)
+        )
+
         with tempfile.TemporaryDirectory(dir=".") as directory:
             env = {
                 "TELEGRAM_BOT_TOKEN": "123456:TEST_TOKEN_NOT_REAL",
@@ -84,6 +90,8 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(Bot, "__call__", telegram),
                 patch.object(Dispatcher, "start_polling", polling),
                 patch.object(app, "Questions", questions),
+                patch.object(app.Redis, "from_url", return_value=redis),
+                patch.object(app, "RedisAccess", return_value=access),
             ):
                 await app.main()
 

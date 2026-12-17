@@ -1,15 +1,17 @@
 import asyncio
 import logging
 import os
-import time
 from zoneinfo import ZoneInfoNotFoundError
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message
+from redis.asyncio import Redis
 
-from journal import Busy, Limited, Questions, Store, event
-from reflections import DAYS, Reflections
+from study_journal.core.journal import Busy, Questions, Store, event
+from study_journal.core.redis_access import RedisAccess
+from study_journal.core.reflections import DAYS, Reflections
+from study_journal.telegram.access import AccessMiddleware
 
 
 async def main():
@@ -23,14 +25,27 @@ async def main():
         os.environ["MODEL_ID"],
         os.environ.get("MODEL_API_KEY", ""),
         int(os.environ.get("QUEUE_SIZE", "8")),
-        float(os.environ.get("RATE_LIMIT_SECONDS", "5")),
     )
+    redis = Redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"))
+    access = RedisAccess(
+        redis,
+        capacity=int(os.environ.get("RATE_LIMIT_BURST", "3")),
+        refill_seconds=float(os.environ.get("RATE_LIMIT_SECONDS", "5")),
+    )
+    await redis.ping()  # type: ignore[misc]
+    await access.seed([int(value) for value in os.environ.get("ALLOWED_USER_IDS", "").split(",") if value.strip()])
     bot = Bot(os.environ["TELEGRAM_BOT_TOKEN"])
-    reflections = Reflections(store, bot.send_message)
+
+    async def send_reflection(user: int, text: str):
+        if not await access.is_allowed(user):
+            raise PermissionError("Scheduled user is no longer allowed")
+        await bot.send_message(user, text)
+
+    reflections = Reflections(store, send_reflection)
     await reflections.open()
-    manual_last: dict[int, float] = {}
     dp = Dispatcher()
     dp.message.filter(F.chat.type == "private")
+    dp.message.outer_middleware(AccessMiddleware(access))
 
     @dp.message(CommandStart())
     async def start(message: Message):
@@ -44,13 +59,7 @@ async def main():
     async def reflection(message: Message):
         if message.from_user is None:
             return
-        user = message.from_user.id
-        now = time.monotonic()
-        if now - manual_last.get(user, -100) < 5:
-            await message.answer("Please wait five seconds before requesting another reflection.")
-            return
-        manual_last[user] = now
-        await message.answer(await reflections.summary(user))
+        await message.answer(await reflections.summary(message.from_user.id))
 
     @dp.message(Command("schedule"))
     async def schedule(message: Message):
@@ -116,9 +125,6 @@ async def main():
             return
         try:
             future = await questions.submit(message.from_user.id, message.text)
-        except Limited:
-            await message.answer("Please wait a few seconds before sending another entry. This message was not saved.")
-            return
         except Busy:
             await message.answer("Saved. The question queue is busy, so no new question was added.")
             return
@@ -147,6 +153,7 @@ async def main():
         except asyncio.CancelledError:
             pass
         await questions.close()
+        await redis.aclose()
         await store.close()
         await bot.session.close()
 
