@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import time
+from collections import deque
 from pathlib import Path
 
 import aiosqlite
@@ -20,6 +21,7 @@ class Store:
         self.db = await aiosqlite.connect(path)
         await self.db.executescript("""
         PRAGMA journal_mode=WAL;
+        PRAGMA busy_timeout=5000;
         CREATE TABLE IF NOT EXISTS messages (
           id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
           role TEXT NOT NULL, content TEXT NOT NULL,
@@ -90,6 +92,8 @@ class Questions:
             maxsize=capacity
         )
         self.pending = {}
+        self.waiting: deque[tuple[int, asyncio.Future[str | None]]] = deque()
+        self.active_user = None
 
     def start(self):
         self.worker = asyncio.create_task(self.run())
@@ -102,8 +106,24 @@ class Questions:
             raise Busy()
         future = asyncio.get_running_loop().create_future()
         self.pending[user] = future
+        self.waiting.append((user, future))
         self.queue.put_nowait((user, future, now, history))
         return future
+
+    def position(self, user):
+        future = self.pending.get(user)
+        if future is None or future.done():
+            return None
+        if self.active_user == user:
+            return 1
+        ahead = 1 if self.active_user is not None else 0
+        for waiting_user, waiting_future in self.waiting:
+            if waiting_future.cancelled():
+                continue
+            ahead += 1
+            if waiting_user == user:
+                return ahead
+        return None
 
     def skip(self, user):
         future = self.pending.get(user)
@@ -113,10 +133,12 @@ class Questions:
     async def run(self):
         while True:
             user, future, queued, history = await self.queue.get()
+            self.waiting.popleft()
             started = time.monotonic()
             try:
                 if future.cancelled():
                     continue
+                self.active_user = user
                 event("model_started", queue_wait_seconds=round(started - queued, 3), queue_depth=self.queue.qsize())
                 messages = [
                     {
@@ -150,6 +172,8 @@ class Questions:
                 if not future.done():
                     future.set_result(None)
             finally:
+                if self.active_user == user:
+                    self.active_user = None
                 self.pending.pop(user, None)
                 self.queue.task_done()
 

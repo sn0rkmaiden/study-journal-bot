@@ -78,6 +78,11 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
             seed=AsyncMock(), is_allowed=AsyncMock(return_value=True), take_token=AsyncMock(return_value=True)
         )
 
+        async def run_as_leader(active):
+            await active()
+
+        leader = SimpleNamespace(run=run_as_leader)
+
         with tempfile.TemporaryDirectory(dir=".") as directory:
             env = {
                 "TELEGRAM_BOT_TOKEN": "123456:TEST_TOKEN_NOT_REAL",
@@ -92,6 +97,7 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(app, "Questions", questions),
                 patch.object(app.Redis, "from_url", return_value=redis),
                 patch.object(app, "RedisAccess", return_value=access),
+                patch.object(app, "RedisLeader", return_value=leader),
             ):
                 await app.main()
 

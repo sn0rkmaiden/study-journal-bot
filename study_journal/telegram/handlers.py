@@ -9,6 +9,7 @@ from aiogram.types import Message
 from redis.asyncio import Redis
 
 from study_journal.core.journal import Busy, Questions, Store, event
+from study_journal.core.leader import RedisLeader
 from study_journal.core.redis_access import RedisAccess
 from study_journal.core.reflections import DAYS, Reflections
 from study_journal.telegram.access import AccessMiddleware
@@ -51,7 +52,7 @@ async def main():
     async def start(message: Message):
         await message.answer(
             "Send a short study entry. I will save it and ask an optional follow-up. Replies are saved too. "
-            "Use /skip to cancel a pending question and /stats for your usage. Questions are AI-generated and may be imperfect. "
+            "Use /position to check a pending question, /skip to cancel it, and /stats for usage. Questions are AI-generated and may be imperfect. "
             "Use /reflection for the last seven days, and /schedule to set weekly delivery."
         )
 
@@ -101,6 +102,13 @@ async def main():
         questions.skip(message.from_user.id)
         await message.answer("Pending question skipped. Your saved entries remain.")
 
+    @dp.message(Command("position"))
+    async def position(message: Message):
+        if message.from_user is None:
+            return
+        place = questions.position(message.from_user.id)
+        await message.answer(f"Your question is number {place} in the queue." if place else "No question is pending.")
+
     @dp.message(Command("stats"))
     async def stats(message: Message):
         if message.from_user is None:
@@ -114,7 +122,7 @@ async def main():
 
     @dp.message(F.text.startswith("/"))
     async def unknown(message: Message):
-        await message.answer("Commands: /start, /skip, /stats, /reflection, /schedule.")
+        await message.answer("Commands: /start, /position, /skip, /stats, /reflection, /schedule.")
 
     @dp.message(F.text)
     async def entry(message: Message):
@@ -128,7 +136,12 @@ async def main():
         except Busy:
             await message.answer("Saved. The question queue is busy, so no new question was added.")
             return
-        await message.answer("Saved. Preparing an optional question; /skip cancels it.")
+        place = questions.position(message.from_user.id)
+        await message.answer(
+            f"Saved. Your question is number {place} in the queue; /position checks it."
+            if place is not None
+            else "Saved. Your question is ready."
+        )
         try:
             answer = await future
         except asyncio.CancelledError:
@@ -141,18 +154,23 @@ async def main():
     async def unsupported(message: Message):
         await message.answer("Please send a text study entry.")
 
-    questions.start()
-    scheduler = asyncio.create_task(reflections.run())
-    event("bot_started")
-    try:
-        await dp.start_polling(bot, close_bot_session=False)
-    finally:
-        scheduler.cancel()
+    async def serve():
+        questions.start()
+        scheduler = asyncio.create_task(reflections.run())
+        event("bot_started")
         try:
-            await scheduler
-        except asyncio.CancelledError:
-            pass
-        await questions.close()
+            await dp.start_polling(bot, close_bot_session=False)
+        finally:
+            scheduler.cancel()
+            try:
+                await scheduler
+            except asyncio.CancelledError:
+                pass
+            await questions.close()
+
+    try:
+        await RedisLeader(redis).run(serve)
+    finally:
         await redis.aclose()
         await store.close()
         await bot.session.close()

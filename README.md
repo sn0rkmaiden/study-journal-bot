@@ -7,7 +7,7 @@ A Telegram bot for recording study notes. It saves each text message and uses Qw
 - Send text to save a note and request a model-generated question.
 - `/reflection` shows a factual review of the past seven days: message count, days with messages, and up to five excerpts.
 - `/schedule sun 19:00 Europe/Moscow` sends that review every Sunday at 19:00 Moscow time. `/schedule` shows the setting; `/schedule off` disables it.
-- `/stats` shows saved message and model usage counts. `/skip` cancels a pending question. `/myid` shows your Telegram user ID.
+- `/stats` shows saved message and model usage counts. `/position` shows your place in the model queue while a question is pending. `/skip` cancels a pending question. `/myid` shows your Telegram user ID.
 
 The weekly review is built from SQLite data. The model generates questions after notes; it does not write the review's counts or excerpts.
 
@@ -19,7 +19,7 @@ Telegram → aiogram bot → SQLite (messages, usage, schedules)
                        → bounded queue → OpenAI-compatible HTTP API → Ollama
 ```
 
-The bot runs asynchronously. SQLite keeps conversations and weekly settings across restarts. Redis keeps the allowed-user list and per-user token buckets. One worker sends model requests in order, limiting CPU load. `MODEL_API_BASE` and `MODEL_ID` set the OpenAI-compatible model endpoint and model. Docker Compose runs the bot, Redis, and CPU-only Ollama; no GPU is required.
+The bot runs asynchronously. SQLite keeps conversations and weekly settings across restarts. Redis keeps the allowed-user list, per-user token buckets, and a lease for the active bot instance. One worker sends model requests in order, limiting CPU load. `MODEL_API_BASE` and `MODEL_ID` set the OpenAI-compatible model endpoint and model. Docker Compose runs the bot, Redis, and CPU-only Ollama; no GPU is required.
 
 Code is grouped under `study_journal/telegram/` and `study_journal/core/`. Tests are in `tests/`; diagnostics and the load simulation are in `scripts/`.
 
@@ -42,6 +42,8 @@ docker compose up -d --build bot
 
 The Ollama pull and create commands are needed only the first time. Later, use `docker compose up -d --build`. Stop with `docker compose down`; leave off `-v` to retain the database, Redis state, and model.
 
+For two bot instances on the same Compose host, run `docker compose up -d --build --scale bot=2`. A Redis lease makes one instance handle Telegram polling, model requests, and scheduled reviews; the other waits and takes over if the first stops. Both use the same SQLite volume. This provides failover, not more model throughput.
+
 If you do not know your ID, send `/myid` after starting the bot, then allow it:
 
 ```powershell
@@ -52,7 +54,7 @@ Replace `123456789` with your ID. Once your ID is allowed, send `/start` and a s
 
 ## Rate limit and queue
 
-Each allowed message uses one token from that user's Redis bucket. By default, the bucket holds three tokens and refills one every five seconds. When it is empty, the message is rejected before saving. The Redis check is atomic, so simultaneous messages share the same limit. The queue holds eight waiting model requests plus one active request. If it is full, the note is saved but no question is generated for it. Change `RATE_LIMIT_BURST`, `RATE_LIMIT_SECONDS`, and `QUEUE_SIZE` in `.env`.
+Each allowed message uses one token from that user's Redis bucket. By default, the bucket holds three tokens and refills one every five seconds. When it is empty, the message is rejected before saving. The Redis check is atomic, so simultaneous messages share the same limit. The queue holds eight waiting model requests plus one active request. The bot reports a queue number after accepting a note; `/position` shows it again until the question arrives. The active request is number 1. If the queue is full, the note is saved but no question is generated for it, so it has no queue position. Change `RATE_LIMIT_BURST`, `RATE_LIMIT_SECONDS`, and `QUEUE_SIZE` in `.env`.
 
 ## Load simulation
 
@@ -60,25 +62,22 @@ Install the locked dependencies, then run the mock scenario:
 
 ```powershell
 uv sync --frozen
-uv run python -m scripts.load_test --users 10 --messages 2
+uv run python -m scripts.load_test --sweep --messages 2
 ```
 
-It simulates 10 users sending 20 messages through the Redis access check, SQLite, and model queue. It uses an in-memory Redis test server and a mock model delayed by 150 ms; no Telegram or Ollama service is contacted. The report gives rate-limited and queue-overload counts, saved messages, successful model responses, median and 95th-percentile response times, 95th-percentile queue wait, and throughput. It uses a one-token bucket with a 60-second refill to make rate limiting visible. Timings vary by machine and do not represent real model speed.
+It runs separate scenarios with 1, 2, 3, 5, and 10 concurrent users, each sending two messages through the Redis access check, SQLite, and model queue. It uses an in-memory Redis test server and a mock model delayed by 150 ms; no Telegram or Ollama service is contacted. The report gives rate-limited and queue-overload counts, saved messages, successful model responses, median and 95th-percentile response times, 95th-percentile queue wait, and throughput. It uses a one-token bucket with a 60-second refill to make rate limiting visible. Timings vary by machine and do not represent real model speed.
 
-Example result from one run of the command above:
+Results from one local run of the command above:
 
-| Metric | Result |
-| --- | ---: |
-| Simulated users / messages | 10 / 20 |
-| Rate-limited messages | 10 |
-| Messages rejected by the full model queue | 1 |
-| Messages saved / model responses | 10 / 9 |
-| Median response time | 844 ms |
-| 95th-percentile response time | 1,446 ms |
-| 95th-percentile queue wait | 1,274 ms |
-| Successful model requests per second | 5.65 |
+| Users | Messages | Rate limited | Queue full | Model responses | Median response | P95 response | P95 queue wait | Responses/s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2 | 1 | 0 | 1 | 156 ms | 156 ms | 0 ms | 5.32 |
+| 2 | 4 | 2 | 0 | 2 | 250 ms | 320 ms | 164 ms | 6.10 |
+| 3 | 6 | 3 | 0 | 3 | 329 ms | 469 ms | 312 ms | 6.00 |
+| 5 | 10 | 5 | 0 | 5 | 469 ms | 763 ms | 594 ms | 6.16 |
+| 10 | 20 | 10 | 1 | 9 | 797 ms | 1,360 ms | 1,203 ms | 6.19 |
 
-The run took 1.59 seconds. These timings include the simulated 150 ms model delay and should not be used as Ollama benchmarks.
+These timings include the simulated 150 ms model delay and should not be used as Ollama benchmarks.
 
 ## View saved messages
 
@@ -103,4 +102,4 @@ uv run mypy
 
 Dependencies are declared in `pyproject.toml` and pinned in `uv.lock`. GitHub Actions also checks tests, coverage, lint, types, and the Docker build.
 
-Messages are limited to 1,000 characters; the model sees the last six saved messages and has a 30-second request timeout. Generated questions may be inaccurate. SQLite stores journal text without encryption. Run one bot process per database. Scheduled delivery was tested in code, but not in a live Telegram demonstration; a failed scheduled send is not automatically retried. The published Docker Hub image belongs to the earlier `main` version and does not include this branch's Redis changes.
+Messages are limited to 1,000 characters; the model sees the last six saved messages and has a 30-second request timeout. Generated questions may be inaccurate. SQLite stores journal text without encryption. The two-instance mode requires the shared SQLite volume on one Compose host. A queued question may be lost during takeover because the queue is in memory. Scheduled delivery was tested in code, but not in a live Telegram demonstration; a failed scheduled send is not automatically retried. The published Docker Hub image belongs to the earlier `main` version and does not include this branch's Redis changes.

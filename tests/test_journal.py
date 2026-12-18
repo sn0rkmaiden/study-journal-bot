@@ -91,6 +91,32 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         gate.set()
         await asyncio.wait_for(service.queue.join(), 2)
 
+    async def test_queue_position_tracks_active_and_waiting_requests(self):
+        gate = asyncio.Event()
+        started = asyncio.Event()
+
+        async def handler(request):
+            started.set()
+            await gate.wait()
+            return httpx.Response(200, json={"choices": [{"message": {"content": "Question?"}}]})
+
+        service = self.service(handler)
+        first = await service.submit(1, "First")
+        await started.wait()
+        second = await service.submit(2, "Second")
+        third = await service.submit(3, "Third")
+        self.assertEqual(service.position(1), 1)
+        self.assertEqual(service.position(2), 2)
+        self.assertEqual(service.position(3), 3)
+        service.skip(2)
+        self.assertEqual(service.position(3), 2)
+        gate.set()
+        await asyncio.wait_for(service.queue.join(), 2)
+        self.assertTrue(first.done())
+        self.assertTrue(second.cancelled())
+        self.assertTrue(third.done())
+        self.assertIsNone(service.position(3))
+
     async def test_persistence(self):
         await self.store.save(1, "user", "Remember me")
         await self.store.close()

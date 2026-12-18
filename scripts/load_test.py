@@ -120,14 +120,30 @@ async def run(
     }
 
 
+async def run_sweep(
+    user_counts: tuple[int, ...] = (1, 2, 3, 5, 10),
+    messages_per_user: int = 2,
+    model_delay: float = 0.15,
+    queue_capacity: int = 8,
+) -> list[dict[str, int | float]]:
+    return [await run(users, messages_per_user, model_delay, queue_capacity) for users in user_counts]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Simulate users against a mock bot and model")
     parser.add_argument("--users", type=int, default=10)
     parser.add_argument("--messages", type=int, default=2)
     parser.add_argument("--model-delay", type=float, default=0.15)
     parser.add_argument("--queue-capacity", type=int, default=8)
+    parser.add_argument("--sweep", action="store_true", help="Run 1, 2, 3, 5, and 10 concurrent users")
     args = parser.parse_args()
-    report = asyncio.run(run(args.users, args.messages, args.model_delay, args.queue_capacity))
+    report = (
+        asyncio.run(
+            run_sweep(messages_per_user=args.messages, model_delay=args.model_delay, queue_capacity=args.queue_capacity)
+        )
+        if args.sweep
+        else asyncio.run(run(args.users, args.messages, args.model_delay, args.queue_capacity))
+    )
     print(json.dumps(report, indent=2))
 
 
